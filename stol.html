@@ -1,0 +1,550 @@
+
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wielki plan stołu</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    padding: 25px;
+    font-family: Arial, sans-serif;
+    background: #f3f1ed;
+    color: #333;
+}
+
+h1 {
+    text-align: center;
+    font-size: 34px;
+    color: #40352c;
+}
+
+.subtitle {
+    text-align: center;
+    color: #777;
+    margin-bottom: 25px;
+}
+
+.controls {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 25px;
+}
+
+button {
+    border: none;
+    padding: 11px 17px;
+    border-radius: 9px;
+    cursor: pointer;
+    background: #6554a4;
+    color: white;
+    font-weight: bold;
+}
+
+button:hover {
+    opacity: .85;
+}
+
+.workspace {
+    overflow-x: auto;
+    padding: 30px 15px;
+    background: white;
+    border-radius: 18px;
+    box-shadow: 0 5px 25px #0000000c;
+}
+
+.big-table {
+    display: grid;
+    grid-template-columns: repeat(22, 82px);
+    grid-template-rows: 115px 180px 115px;
+    gap: 9px;
+    width: max-content;
+    margin: auto;
+    align-items: center;
+}
+
+.seat {
+    width: 82px;
+    height: 105px;
+    border-radius: 13px;
+    background: #fff;
+    border: 2px solid #e1d9cf;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    position: relative;
+    transition: .2s;
+}
+
+.seat:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 5px 12px #00000015;
+}
+
+.seat.female {
+    background: #fff0f6;
+    border-color: #efc3d6;
+}
+
+.seat.male {
+    background: #eef5ff;
+    border-color: #c4d9f5;
+}
+
+.seat.empty {
+    background: #f7f7f7;
+    border: 2px dashed #ccc;
+    cursor: pointer;
+}
+
+.avatar {
+    font-size: 30px;
+}
+
+.guest-name {
+    font-size: 12px;
+    font-weight: bold;
+    text-align: center;
+    max-width: 76px;
+    overflow-wrap: anywhere;
+    padding: 2px;
+}
+
+.seat-number {
+    font-size: 9px;
+    color: #888;
+}
+
+.table-center {
+    grid-column: 2 / 22;
+    grid-row: 2;
+    height: 180px;
+    background: linear-gradient(135deg, #d9c09e, #b9956c);
+    border: 10px solid #a77d50;
+    border-radius: 30px;
+    box-shadow: inset 0 0 20px #8c663c55,
+                0 10px 20px #00000020;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #755331;
+    font-size: 34px;
+    font-weight: bold;
+    letter-spacing: 8px;
+}
+
+.stats {
+    text-align: center;
+    margin: 20px;
+    color: #666;
+}
+
+.info {
+    text-align: center;
+    font-size: 13px;
+    color: #777;
+    margin-top: 15px;
+}
+
+@media print {
+    body { background: white; }
+    .controls { display: none; }
+    .workspace { box-shadow: none; }
+}
+</style>
+</head>
+
+<body>
+
+<h1>✦ PLAN STOŁU ✦</h1>
+<p class="subtitle">Wielki stół — rozmieszczenie gości</p>
+
+<div class="controls">
+    <button onclick="addGuest()">＋ Dodaj osobę</button>
+    <button onclick="addSeat()">＋ Dodaj miejsca</button>
+    <button onclick="window.print()">Drukuj plan</button>
+</div>
+
+<div class="stats" id="stats"></div>
+
+<div class="workspace">
+    <div class="big-table" id="table">
+
+        <div class="table-center">
+            Stół do chlebka
+        </div>
+
+    </div>
+</div>
+
+<p class="info">
+    Kliknij osobę, aby ją edytować. Możesz również przeciągać gości na inne miejsca.
+</p>
+
+<script>
+
+// =================================
+// LISTA GOŚCI
+// =================================
+
+const initialGuests = [
+    ["alicia h","female"],
+    ["maja w","female"],
+    ["lena","female"],
+    ["klaudia","female"],
+    ["grzegorz","male"],
+    ["kacper","male"],
+    ["monika","female"],
+    ["asia","female"],
+    ["dawid nowak","male"],
+    ["krzychu","male"],
+    ["kamil p","male"],
+    ["milosz","male"],
+    ["tymek","male"],
+    ["julka grobelna","female"],
+    ["kacper t","male"],
+    ["nikodem m","male"],
+    ["nikodem","male"],
+    ["nikola","female"],
+    ["alicja ratajczak","female"],
+    ["bartek ś","male"],
+    ["dominik k","male"],
+    ["aleks nowicki","male"],
+    ["marvel","male"],
+    ["marta a","female"],
+    ["marysia k","female"],
+    ["antek t","male"],
+    ["maja h","female"],
+    ["tomek s","male"],
+    ["martyna","female"],
+    ["wiktor w","male"],
+    ["nadia","female"],
+    ["jonasz","male"],
+    ["julka r","female"],
+    ["antek n","male"],
+    ["dobrusia","female"],
+    ["piotrek w","male"],
+    ["bartek h","male"],
+    ["bartek ś","male"],
+    ["kuba p","male"],
+    ["patryk","male"]
+];
+
+let guests = initialGuests.map((g, i) => ({
+    id: i + 1,
+    name: g[0],
+    gender: g[1],
+    seat: i
+}));
+
+let seatCount = 42;
+
+// =================================
+// ZAPISYWANIE DANYCH
+// =================================
+
+function save() {
+    localStorage.setItem(
+        "myBigTable",
+        JSON.stringify({ guests, seatCount })
+    );
+}
+
+function load() {
+    const data = localStorage.getItem("myBigTable");
+
+    if (data) {
+        try {
+            const saved = JSON.parse(data);
+            guests = saved.guests;
+            seatCount = Math.max(saved.seatCount, guests.length);
+        } catch(e) {}
+    }
+}
+
+// =================================
+// WYŚWIETLANIE STOŁU
+// =================================
+
+function render() {
+
+    const table = document.getElementById("table");
+
+    table.innerHTML = "";
+
+    const center = document.createElement("div");
+    center.className = "table-center";
+    center.textContent = "chuj chuj ";
+
+    const positions = [];
+
+    // 20 miejsc na górze
+    for(let i = 0; i < 20; i++) {
+        positions.push({
+            seat: i,
+            row: 1,
+            col: i + 2
+        });
+    }
+
+    // 20 miejsc na dole
+    for(let i = 0; i < 20; i++) {
+        positions.push({
+            seat: i + 20,
+            row: 3,
+            col: i + 2
+        });
+    }
+
+    // Końce stołu
+    positions.push({
+        seat: 40,
+        row: 2,
+        col: 1
+    });
+
+    positions.push({
+        seat: 41,
+        row: 2,
+        col: 22
+    });
+
+    // Dodatkowe miejsca, jeśli zostały dodane
+    for(let i = 42; i < seatCount; i++) {
+        positions.push({
+            seat: i,
+            row: 1,
+            col: i - 40
+        });
+    }
+
+    positions.forEach(pos => {
+
+        const guest = guests.find(g => g.seat === pos.seat);
+
+        const seat = document.createElement("div");
+
+        seat.className = "seat " +
+            (guest ? guest.gender : "empty");
+
+        seat.style.gridRow = pos.row;
+        seat.style.gridColumn = pos.col;
+
+        seat.dataset.seat = pos.seat;
+
+        if(guest) {
+
+            seat.draggable = true;
+
+            seat.innerHTML = `
+                <div class="avatar">
+                    ${guest.gender === "female" ? "👩" : "👨"}
+                </div>
+                <div class="guest-name"></div>
+                <div class="seat-number">
+                    Miejsce ${pos.seat + 1}
+                </div>
+            `;
+
+            seat.querySelector(".guest-name").textContent =
+                guest.name;
+
+            seat.onclick = () => editGuest(guest.id);
+
+            seat.ondragstart = e => {
+                e.dataTransfer.setData(
+                    "text/plain",
+                    guest.id
+                );
+            };
+
+        } else {
+
+            seat.innerHTML = `
+                <div class="avatar">＋</div>
+                <div class="guest-name">Wolne</div>
+                <div class="seat-number">
+                    Miejsce ${pos.seat + 1}
+                </div>
+            `;
+
+            seat.onclick = () => assignGuest(pos.seat);
+        }
+
+        seat.ondragover = e => e.preventDefault();
+
+        seat.ondrop = e => {
+
+            e.preventDefault();
+
+            const id = Number(
+                e.dataTransfer.getData("text/plain")
+            );
+
+            const moving = guests.find(g => g.id === id);
+
+            if(!moving) return;
+
+            const other = guests.find(
+                g => g.seat === pos.seat
+            );
+
+            if(other) {
+                other.seat = moving.seat;
+            }
+
+            moving.seat = pos.seat;
+
+            save();
+            render();
+        };
+
+        table.appendChild(seat);
+    });
+
+    table.appendChild(center);
+
+    document.getElementById("stats").innerHTML =
+        `<b>${guests.length}</b> gości |
+         <b>${seatCount - guests.length}</b> wolnych miejsc`;
+}
+
+// =================================
+// EDYCJA OSOBY
+// =================================
+
+function editGuest(id) {
+
+    const guest = guests.find(g => g.id === id);
+
+    const newName = prompt(
+        "Wpisz imię i nazwisko:",
+        guest.name
+    );
+
+    if(newName === null) return;
+
+    if(newName.trim()) {
+        guest.name = newName.trim();
+    }
+
+    const gender = prompt(
+        "Wpisz: kobieta lub mezczyzna",
+        guest.gender === "female" ? "kobieta" : "mezczyzna"
+    );
+
+    if(gender !== null) {
+        if(gender.toLowerCase().includes("kobiet")) {
+            guest.gender = "female";
+        } else if(gender.toLowerCase().includes("mezczyz")) {
+            guest.gender = "male";
+        }
+    }
+
+    const remove = confirm(
+        "Czy chcesz usunąć tę osobę? Kliknij Anuluj, jeśli nie."
+    );
+
+    if(remove) {
+        guests = guests.filter(g => g.id !== id);
+    }
+
+    save();
+    render();
+}
+
+// =================================
+// DODAWANIE OSOBY NA MIEJSCE
+// =================================
+
+function assignGuest(seat) {
+
+    const name = prompt("Imię i nazwisko:");
+
+    if(!name || !name.trim()) return;
+
+    const gender = prompt(
+        "Wpisz: kobieta lub mezczyzna",
+        "kobieta"
+    );
+
+    guests.push({
+        id: Date.now(),
+        name: name.trim(),
+        gender: gender && gender.toLowerCase().includes("mezczyz")
+            ? "male"
+            : "female",
+        seat: seat
+    });
+
+    save();
+    render();
+}
+
+// =================================
+// DODAWANIE GOŚCIA
+// =================================
+
+function addGuest() {
+
+    const name = prompt("Imię i nazwisko nowego gościa:");
+
+    if(!name || !name.trim()) return;
+
+    const gender = prompt(
+        "Wpisz: kobieta lub mezczyzna",
+        "kobieta"
+    );
+
+    let freeSeat = -1;
+
+    for(let i = 0; i < seatCount; i++) {
+        if(!guests.some(g => g.seat === i)) {
+            freeSeat = i;
+            break;
+        }
+    }
+
+    if(freeSeat === -1) {
+        freeSeat = seatCount;
+        seatCount++;
+    }
+
+    guests.push({
+        id: Date.now(),
+        name: name.trim(),
+        gender: gender && gender.toLowerCase().includes("mezczyz")
+            ? "male"
+            : "female",
+        seat: freeSeat
+    });
+
+    save();
+    render();
+}
+
+// =================================
+// DODAWANIE MIEJSC
+// =================================
+
+function addSeat() {
+    seatCount += 2;
+    save();
+    render();
+}
+
+load();
+render();
+
+</script>
+
+</body>
+</html>
