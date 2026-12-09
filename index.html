@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pl">
 <head>
@@ -21,12 +20,13 @@ h1 {
     text-align: center;
     font-size: 34px;
     color: #40352c;
+    margin-bottom: 5px;
 }
 
 .subtitle {
     text-align: center;
     color: #777;
-    margin-bottom: 25px;
+    margin-bottom: 20px;
 }
 
 .controls {
@@ -34,7 +34,7 @@ h1 {
     justify-content: center;
     gap: 10px;
     flex-wrap: wrap;
-    margin-bottom: 25px;
+    margin-bottom: 20px;
 }
 
 button {
@@ -45,10 +45,33 @@ button {
     background: #6554a4;
     color: white;
     font-weight: bold;
+    font-size: 14px;
+    transition: .2s;
 }
 
 button:hover {
     opacity: .85;
+}
+
+button.share-btn {
+    background: #2e8b57;
+}
+
+button.reset-btn {
+    background: #b85c5c;
+}
+
+.search-box {
+    padding: 10px 14px;
+    border-radius: 9px;
+    border: 2px solid #dcd5cc;
+    font-size: 14px;
+    outline: none;
+    width: 210px;
+}
+
+.search-box:focus {
+    border-color: #6554a4;
 }
 
 .workspace {
@@ -105,6 +128,13 @@ button:hover {
     cursor: pointer;
 }
 
+.seat.highlight {
+    border: 3px solid #ff9800 !important;
+    box-shadow: 0 0 15px #ff980088 !important;
+    transform: scale(1.06);
+    z-index: 2;
+}
+
 .avatar {
     font-size: 30px;
 }
@@ -143,7 +173,7 @@ button:hover {
 
 .stats {
     text-align: center;
-    margin: 20px;
+    margin: 15px;
     color: #666;
 }
 
@@ -156,7 +186,7 @@ button:hover {
 
 @media print {
     body { background: white; }
-    .controls { display: none; }
+    .controls, .info { display: none; }
     .workspace { box-shadow: none; }
 }
 </style>
@@ -168,25 +198,22 @@ button:hover {
 <p class="subtitle">Wielki stół — rozmieszczenie gości</p>
 
 <div class="controls">
+    <input type="text" class="search-box" id="searchInput" placeholder="🔍 Szukaj gościa..." oninput="render()">
     <button onclick="addGuest()">＋ Dodaj osobę</button>
     <button onclick="addSeat()">＋ Dodaj miejsca</button>
-    <button onclick="window.print()">Drukuj plan</button>
+    <button class="share-btn" onclick="copyShareLink()">🔗 Kopiuj link z moim układem</button>
+    <button onclick="window.print()">🖨️ Drukuj</button>
+    <button class="reset-btn" onclick="resetTable()">↺ Resetuj</button>
 </div>
 
 <div class="stats" id="stats"></div>
 
 <div class="workspace">
-    <div class="big-table" id="table">
-
-        <div class="table-center">
-            Stół do chlebka
-        </div>
-
-    </div>
+    <div class="big-table" id="table"></div>
 </div>
 
 <p class="info">
-    Kliknij osobę, aby ją edytować. Możesz również przeciągać gości na inne miejsca.
+    Przeciągaj gości na inne miejsca lub kliknij osobę, aby ją edytować. Po ułożeniu kliknij <b>„Kopiuj link z moim układem”</b> i wyślij znajomym!
 </p>
 
 <script>
@@ -248,7 +275,7 @@ let guests = initialGuests.map((g, i) => ({
 let seatCount = 42;
 
 // =================================
-// ZAPISYWANIE DANYCH
+// ZAPISYWANIE I LINK DO UDOSTĘPNIANIA
 // =================================
 
 function save() {
@@ -259,8 +286,25 @@ function save() {
 }
 
 function load() {
-    const data = localStorage.getItem("myBigTable");
+    // 1. Sprawdź czy w linku (#data=...) jest przesłany układ od znajomego
+    const hash = window.location.hash;
+    if (hash && hash.startsWith("#data=")) {
+        try {
+            const decoded = decodeURIComponent(escape(atob(hash.slice(6))));
+            const shared = JSON.parse(decoded);
+            if (shared && Array.isArray(shared.guests)) {
+                guests = shared.guests;
+                seatCount = Math.max(shared.seatCount || 42, guests.length);
+                save();
+                // Wyczyść hash po wczytaniu, żeby dalej pracować na czysto
+                history.replaceState(null, "", window.location.pathname);
+                return;
+            }
+        } catch(e) {}
+    }
 
+    // 2. W przeciwnym razie wczytaj z pamięci przeglądarki
+    const data = localStorage.getItem("myBigTable");
     if (data) {
         try {
             const saved = JSON.parse(data);
@@ -270,24 +314,57 @@ function load() {
     }
 }
 
+function copyShareLink() {
+    const payload = JSON.stringify({ guests, seatCount });
+    const encoded = btoa(unescape(encodeURIComponent(payload)));
+    const shareUrl = window.location.origin + window.location.pathname + "#data=" + encoded;
+
+    navigator.clipboard.writeText(shareUrl).then(() => {
+        alert("✅ Skopiowano link z Twoim ułożeniem stołu!\n\nWklej go znajomym na czacie — gdy go otworzą, zobaczą dokładnie ten układ.");
+    }).catch(() => {
+        prompt("Skopiuj ten link ręcznie (Ctrl+C) i wyślij znajomym:", shareUrl);
+    });
+}
+
+function resetTable() {
+    if (!confirm("Czy na pewno chcesz przywrócić początkowe ustawienie stołu?")) return;
+    localStorage.removeItem("myBigTable");
+    guests = initialGuests.map((g, i) => ({
+        id: i + 1,
+        name: g[0],
+        gender: g[1],
+        seat: i
+    }));
+    seatCount = 42;
+    save();
+    render();
+}
+
 // =================================
 // WYŚWIETLANIE STOŁU
 // =================================
 
 function render() {
-
     const table = document.getElementById("table");
+    const searchQuery = document.getElementById("searchInput").value.trim().toLowerCase();
 
     table.innerHTML = "";
 
+    const extraCols = Math.max(0, Math.ceil((seatCount - 42) / 2));
+    const totalSideSeats = 20 + extraCols;
+    const totalGridCols = totalSideSeats + 2;
+
+    table.style.gridTemplateColumns = `repeat(${totalGridCols}, 82px)`;
+
     const center = document.createElement("div");
     center.className = "table-center";
-    center.textContent = "chuj chuj ";
+    center.style.gridColumn = `2 / ${totalGridCols}`;
+    center.textContent = "Stół do chlebka";
 
     const positions = [];
 
-    // 20 miejsc na górze
-    for(let i = 0; i < 20; i++) {
+    // Górny rząd
+    for(let i = 0; i < totalSideSeats; i++) {
         positions.push({
             seat: i,
             row: 1,
@@ -295,53 +372,43 @@ function render() {
         });
     }
 
-    // 20 miejsc na dole
-    for(let i = 0; i < 20; i++) {
+    // Dolny rząd
+    for(let i = 0; i < totalSideSeats; i++) {
         positions.push({
-            seat: i + 20,
+            seat: i + totalSideSeats,
             row: 3,
             col: i + 2
         });
     }
 
-    // Końce stołu
+    // Końce stołu (lewy i prawy)
     positions.push({
-        seat: 40,
+        seat: totalSideSeats * 2,
         row: 2,
         col: 1
     });
 
     positions.push({
-        seat: 41,
+        seat: totalSideSeats * 2 + 1,
         row: 2,
-        col: 22
+        col: totalGridCols
     });
 
-    // Dodatkowe miejsca, jeśli zostały dodane
-    for(let i = 42; i < seatCount; i++) {
-        positions.push({
-            seat: i,
-            row: 1,
-            col: i - 40
-        });
-    }
-
     positions.forEach(pos => {
-
         const guest = guests.find(g => g.seat === pos.seat);
-
         const seat = document.createElement("div");
 
+        const isMatch = guest && searchQuery && guest.name.toLowerCase().includes(searchQuery);
+
         seat.className = "seat " +
-            (guest ? guest.gender : "empty");
+            (guest ? guest.gender : "empty") +
+            (isMatch ? " highlight" : "");
 
         seat.style.gridRow = pos.row;
         seat.style.gridColumn = pos.col;
-
         seat.dataset.seat = pos.seat;
 
         if(guest) {
-
             seat.draggable = true;
 
             seat.innerHTML = `
@@ -354,197 +421,117 @@ function render() {
                 </div>
             `;
 
-            seat.querySelector(".guest-name").textContent =
-                guest.name;
+            seat.querySelector(".guest-name").textContent = guest.name;
 
             seat.onclick = () => editGuest(guest.id);
 
-            seat.ondragstart = e => {
-                e.dataTransfer.setData(
-                    "text/plain",
-                    guest.id
-                );
-            };
-
-        } else {
-
-            seat.innerHTML = `
-                <div class="avatar">＋</div>
-                <div class="guest-name">Wolne</div>
-                <div class="seat-number">
-                    Miejsce ${pos.seat + 1}
-                </div>
-            `;
-
-            seat.onclick = () => assignGuest(pos.seat);
-        }
-
-        seat.ondragover = e => e.preventDefault();
-
-        seat.ondrop = e => {
-
-            e.preventDefault();
-
-            const id = Number(
-                e.dataTransfer.getData("text/plain")
-            );
-
-            const moving = guests.find(g => g.id === id);
-
-            if(!moving) return;
-
-            const other = guests.find(
-                g => g.seat === pos.seat
-            );
-
-            if(other) {
-                other.seat = moving.seat;
-            }
-
-            moving.seat = pos.seat;
-
-            save();
-            render();
-        };
-
-        table.appendChild(seat);
-    });
-
-    table.appendChild(center);
-
-    document.getElementById("stats").innerHTML =
-        `<b>${guests.length}</b> gości |
-         <b>${seatCount - guests.length}</b> wolnych miejsc`;
+seat.ondragstart = e => {
+e.dataTransfer.setData("text/plain", guest.id);
+};
+} else {
+seat.innerHTML = <div class="avatar">＋</div> <div class="guest-name">Wolne</div> <div class="seat-number"> Miejsce ${pos.seat + 1} </div>;
+seat.onclick = () => assignGuest(pos.seat);
 }
-
+seat.ondragover = e => e.preventDefault();
+seat.ondrop = e => {
+e.preventDefault();
+const id = Number(e.dataTransfer.getData("text/plain"));
+const moving = guests.find(g => g.id === id);
+if(!moving) return;
+const other = guests.find(g => g.seat === pos.seat);
+if(other) {
+other.seat = moving.seat;
+}
+moving.seat = pos.seat;
+save();
+render();
+};
+table.appendChild(seat);
+});
+table.appendChild(center);
+const femaleCount = guests.filter(g => g.gender === "female").length;
+const maleCount = guests.filter(g => g.gender === "male").length;
+document.getElementById("stats").innerHTML =
+<b>${guests.length}</b> gości (👩 ${femaleCount} | 👨 ${maleCount}) &nbsp;|&nbsp; <b>${seatCount - guests.length}</b> wolnych miejsc;
+}
 // =================================
 // EDYCJA OSOBY
 // =================================
-
 function editGuest(id) {
-
-    const guest = guests.find(g => g.id === id);
-
-    const newName = prompt(
-        "Wpisz imię i nazwisko:",
-        guest.name
-    );
-
-    if(newName === null) return;
-
-    if(newName.trim()) {
-        guest.name = newName.trim();
-    }
-
-    const gender = prompt(
-        "Wpisz: kobieta lub mezczyzna",
-        guest.gender === "female" ? "kobieta" : "mezczyzna"
-    );
-
-    if(gender !== null) {
-        if(gender.toLowerCase().includes("kobiet")) {
-            guest.gender = "female";
-        } else if(gender.toLowerCase().includes("mezczyz")) {
-            guest.gender = "male";
-        }
-    }
-
-    const remove = confirm(
-        "Czy chcesz usunąć tę osobę? Kliknij Anuluj, jeśli nie."
-    );
-
-    if(remove) {
-        guests = guests.filter(g => g.id !== id);
-    }
-
-    save();
-    render();
+const guest = guests.find(g => g.id === id);
+const newName = prompt("Wpisz imię i nazwisko:", guest.name);
+if(newName === null) return;
+if(newName.trim()) {
+guest.name = newName.trim();
 }
-
+const gender = prompt(
+"Wpisz: kobieta lub mezczyzna",
+guest.gender === "female" ? "kobieta" : "mezczyzna"
+);
+if(gender !== null) {
+if(gender.toLowerCase().includes("kobiet")) {
+guest.gender = "female";
+} else if(gender.toLowerCase().includes("mezczyz")) {
+guest.gender = "male";
+}
+}
+const remove = confirm("Czy chcesz usunąć tę osobę? Kliknij Anuluj, jeśli nie.");
+if(remove) {
+guests = guests.filter(g => g.id !== id);
+}
+save();
+render();
+}
 // =================================
 // DODAWANIE OSOBY NA MIEJSCE
 // =================================
-
 function assignGuest(seat) {
-
-    const name = prompt("Imię i nazwisko:");
-
-    if(!name || !name.trim()) return;
-
-    const gender = prompt(
-        "Wpisz: kobieta lub mezczyzna",
-        "kobieta"
-    );
-
-    guests.push({
-        id: Date.now(),
-        name: name.trim(),
-        gender: gender && gender.toLowerCase().includes("mezczyz")
-            ? "male"
-            : "female",
-        seat: seat
-    });
-
-    save();
-    render();
+const name = prompt("Imię i nazwisko:");
+if(!name || !name.trim()) return;
+const gender = prompt("Wpisz: kobieta lub mezczyzna", "kobieta");
+guests.push({
+id: Date.now(),
+name: name.trim(),
+gender: gender && gender.toLowerCase().includes("mezczyz") ? "male" : "female",
+seat: seat
+});
+save();
+render();
 }
-
 // =================================
 // DODAWANIE GOŚCIA
 // =================================
-
 function addGuest() {
-
-    const name = prompt("Imię i nazwisko nowego gościa:");
-
-    if(!name || !name.trim()) return;
-
-    const gender = prompt(
-        "Wpisz: kobieta lub mezczyzna",
-        "kobieta"
-    );
-
-    let freeSeat = -1;
-
-    for(let i = 0; i < seatCount; i++) {
-        if(!guests.some(g => g.seat === i)) {
-            freeSeat = i;
-            break;
-        }
-    }
-
-    if(freeSeat === -1) {
-        freeSeat = seatCount;
-        seatCount++;
-    }
-
-    guests.push({
-        id: Date.now(),
-        name: name.trim(),
-        gender: gender && gender.toLowerCase().includes("mezczyz")
-            ? "male"
-            : "female",
-        seat: freeSeat
-    });
-
-    save();
-    render();
+const name = prompt("Imię i nazwisko nowego gościa:");
+if(!name || !name.trim()) return;
+const gender = prompt("Wpisz: kobieta lub mezczyzna", "kobieta");
+let freeSeat = -1;
+for(let i = 0; i < seatCount; i++) {
+if(!guests.some(g => g.seat === i)) {
+freeSeat = i;
+break;
 }
-
+}
+if(freeSeat === -1) {
+freeSeat = seatCount;
+seatCount++;
+}
+guests.push({
+id: Date.now(),
+name: name.trim(),
+gender: gender && gender.toLowerCase().includes("mezczyz") ? "male" : "female",
+seat: freeSeat
+});
+save();
+render();
+}
 // =================================
 // DODAWANIE MIEJSC
 // =================================
-
 function addSeat() {
-    seatCount += 2;
-    save();
-    render();
+seatCount += 2;
+save();
+render();
 }
-
 load();
 render();
-
-</script>
-
-</body>
-</html>
